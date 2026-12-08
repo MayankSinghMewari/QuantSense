@@ -54,9 +54,8 @@ def run_sentiment():
 
 def run_signals():
     from signals.signal_engine import get_all_signals
-    from config import STOCKS
     logger.info("=== Phase 4: Generating Signals ===")
-    signals = get_all_signals(STOCKS[:10])
+    signals = get_all_signals(ALL_TICKERS)
     for s in signals:
         logger.info(
             f"{s['ticker']} | {s['signal']} | "
