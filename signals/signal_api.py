@@ -16,6 +16,7 @@ Freshness is unchanged — the price data behind a signal only moves once a day.
 
 import os
 from datetime import datetime
+from urllib.parse import unquote
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -72,6 +73,18 @@ def _latest_per_ticker(match: dict | None = None, limit: int | None = None):
     return list(_db()["signals"].aggregate(pipeline))
 
 
+def _ticker(raw: str) -> str:
+    """
+    Normalise a ticker taken from the URL path.
+
+    Index symbols start with a caret — ^GSPC, ^NSEI — which a browser
+    percent-encodes to %5E. Behind Vercel's rewrite that escape reaches the
+    handler undecoded, so the lookup was for a literal "%5EGSPC" and every
+    global index 404'd on the deployed site while working locally.
+    """
+    return unquote(raw).strip().upper()
+
+
 @app.get("/")
 def root():
     return {"message": "QuantSense API is running!", "version": "1.0.0"}
@@ -108,7 +121,7 @@ def health():
 def get_history(ticker: str, days: int = 90):
     try:
         records = list(_db()["stock_prices"].find(
-            {"ticker": ticker.upper()},
+            {"ticker": _ticker(ticker)},
             {"_id": 0, "date": 1, "close": 1, "ma_20": 1, "ma_50": 1,
              "bb_upper": 1, "bb_lower": 1, "volume": 1, "rsi": 1}
         ).sort("date", -1).limit(days))
@@ -124,7 +137,7 @@ def get_history(ticker: str, days: int = 90):
 @app.get("/signal/{ticker}")
 def get_ticker_signal(ticker: str):
     """Latest stored signal for a single ticker."""
-    ticker = ticker.upper()
+    ticker = _ticker(ticker)
     try:
         signal = _db()["signals"].find_one(
             {"ticker": ticker}, {"_id": 0}, sort=[("generated_at", -1)]
@@ -175,7 +188,7 @@ def get_sentiment(ticker: str):
     """Latest sentiment for a ticker."""
     try:
         result = _db()["sentiment_scores"].find_one(
-            {"ticker": ticker.upper()}, {"_id": 0}, sort=[("fetched_at", -1)]
+            {"ticker": _ticker(ticker)}, {"_id": 0}, sort=[("fetched_at", -1)]
         )
     except Exception as e:
         raise HTTPException(status_code=503, detail=f"Database unavailable: {e}")

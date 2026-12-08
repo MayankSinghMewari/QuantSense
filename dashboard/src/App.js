@@ -9,6 +9,12 @@ import './App.css';
 const API = process.env.REACT_APP_API_URL
   || (process.env.NODE_ENV === 'production' ? '/api' : 'http://localhost:8000');
 
+// Not everything here is priced in rupees. The caret indices are their home
+// market's currency and the commodities and S&P are dollars, so a hardcoded
+// rupee sign was mislabelling gold at $3,806 as Rs 3,806.
+const CURRENCY = { '^N225': '¥', '^GSPC': '$', '^DJI': '$', '^IXIC': '$', 'GC=F': '$', 'CL=F': '$' };
+const symbolFor = (ticker) => CURRENCY[ticker] || '₹';
+
 const STOCKS = [
   "HDFCBANK.NS", "ICICIBANK.NS", "SBIN.NS", "KOTAKBANK.NS", "AXISBANK.NS",
   "TCS.NS", "INFY.NS", "WIPRO.NS", "HCLTECH.NS", "TECHM.NS",
@@ -62,7 +68,7 @@ function StockCard({ ticker, onSelect, selected }) {
   const [data, setData] = useState(null);
 
   useEffect(() => {
-    axios.get(`${API}/signal/${ticker}`).then(r => setData(r.data)).catch(() => { });
+    axios.get(`${API}/signal/${encodeURIComponent(ticker)}`).then(r => setData(r.data)).catch(() => { });
   }, [ticker]);
 
   if (!data) return <div className="card loading"><p>{ticker}</p></div>;
@@ -75,7 +81,7 @@ function StockCard({ ticker, onSelect, selected }) {
       </div>
       <div className="card-body">
         <div className="price-row">
-          <span className="price">₹{data.latest_close.toLocaleString()}</span>
+          <span className="price">{symbolFor(ticker)}{data.latest_close.toLocaleString()}</span>
           <span className={`risk-tag ${data.risk.toLowerCase()}`}>{data.risk} RISK</span>
         </div>
         <div className="mini-metrics">
@@ -102,11 +108,11 @@ function DetailPanel({ ticker }) {
   useEffect(() => {
     if (!ticker) return;
     setSignal(null);
-    axios.get(`${API}/signal/${ticker}`).then(r => setSignal(r.data)).catch(() => { });
+    axios.get(`${API}/signal/${encodeURIComponent(ticker)}`).then(r => setSignal(r.data)).catch(() => { });
   }, [ticker]);
   useEffect(() => {
     if (!ticker) return;
-    axios.get(`${API}/price-history/${ticker}?days=60`)
+    axios.get(`${API}/price-history/${encodeURIComponent(ticker)}?days=60`)
       .then(r => setHistory(r.data.data))
       .catch(() => { });
   }, [ticker]);
@@ -168,7 +174,7 @@ function DetailPanel({ ticker }) {
               <div key={d.name} className="legend-item">
                 <span className="dot" style={{ background: d.color }} />
                 <span className="label">{d.name}</span>
-                <span className="price">₹{d.value?.toFixed(2)}</span>
+                <span className="price">{symbolFor(ticker)}{d.value?.toFixed(2)}</span>
               </div>
             ))}
           </div>
@@ -193,7 +199,7 @@ function DetailPanel({ ticker }) {
               contentStyle={{ background: '#0d0d1a', border: '1px solid #2a2a4a', borderRadius: '10px' }}
               labelStyle={{ color: '#888', fontSize: '11px' }}
               itemStyle={{ fontSize: '12px' }}
-              formatter={(v, name) => [`₹${v?.toFixed(2)}`, name]}
+              formatter={(v, name) => [`${symbolFor(ticker)}${v?.toFixed(2)}`, name]}
             />
             <Line type="monotone" dataKey="close" stroke="#00e676" strokeWidth={2} dot={false} name="Price" />
             <Line type="monotone" dataKey="ma_20" stroke="#ff9100" strokeWidth={1.5} dot={false} strokeDasharray="4 2" name="MA 20" />
@@ -259,6 +265,15 @@ export default function App() {
   const [selected, setSelected] = useState(null);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('Indian Stocks');
+
+  // The tab said "React App" — create-react-app's placeholder. Name the
+  // product, and put the ticker in front of it once one is open so several
+  // tabs stay tellable apart.
+  useEffect(() => {
+    document.title = selected
+      ? `${selected} — QuantSense`
+      : 'QuantSense — AI Stock Signals';
+  }, [selected]);
 
   const filtered = ALL[category].filter(t => t.toLowerCase().includes(search.toLowerCase()));
 
