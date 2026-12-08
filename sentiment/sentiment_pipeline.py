@@ -2,8 +2,13 @@ from pymongo import MongoClient, UpdateOne
 from datetime import datetime
 from config import MONGO_URL, DB_NAME
 from sentiment.news_scraper import fetch_rss_news, TICKER_TO_NAME
-from sentiment.sentiment_scorer import score_articles, get_aggregate_sentiment
 from logger import logger
+
+# sentiment_scorer pulls in torch and transformers (FinBERT), which the signal
+# API never needs: it only reads scores that the pipeline already wrote to
+# MongoDB. Importing it lazily keeps ~1GB of ML wheels out of the serving
+# image and off the API's cold start.
+
 
 
 def run_sentiment_pipeline(tickers=None):
@@ -45,6 +50,8 @@ def run_sentiment_pipeline(tickers=None):
                 continue
 
             # 2. Score sentiment
+            from sentiment.sentiment_scorer import score_articles, get_aggregate_sentiment
+
             scored_articles = score_articles(articles)
             aggregate       = get_aggregate_sentiment(articles)
 

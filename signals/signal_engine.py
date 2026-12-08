@@ -1,4 +1,8 @@
+import functools
+import os
 import pickle
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 from pymongo import MongoClient
@@ -9,13 +13,63 @@ from logger import logger
 
 LABEL_MAP = {0: "HOLD", 1: "BUY", 2: "SELL"}
 
+MODEL_DIR = Path(os.getenv("MODEL_DIR", "models/saved"))
+
+# Where to fetch models from when they are not on disk, e.g.
+# "MayankSinghMewari/quantsense-models". Leave unset to use local files only.
+HF_MODEL_REPO = os.getenv("HF_MODEL_REPO", "").strip()
+
+
+def _model_filename(ticker: str) -> str:
+    return f"{ticker.replace('.', '_').replace('^', '')}_xgb.pkl"
+
+
+def _fetch_from_hub(filename: str) -> Path | None:
+    """
+    Download a model from the Hugging Face Hub, cached on disk.
+
+    Deployments build the image from the repository, and the trained models
+    are too large to keep in git, so a container otherwise starts with no
+    models and answers "no signal" for every ticker. Only a repository named
+    in HF_MODEL_REPO is ever read: unpickling runs code, so the source has to
+    be one the operator chose, never a URL from a request.
+    """
+    if not HF_MODEL_REPO:
+        return None
+    try:
+        from huggingface_hub import hf_hub_download
+    except ImportError:
+        logger.warning("HF_MODEL_REPO is set but huggingface_hub is not installed")
+        return None
+    try:
+        return Path(hf_hub_download(repo_id=HF_MODEL_REPO, filename=filename))
+    except Exception as exc:
+        logger.warning(f"Could not fetch {filename} from {HF_MODEL_REPO}: {exc}")
+        return None
+
+
+@functools.lru_cache(maxsize=256)
 def load_xgb_model(ticker):
-    path = f"models/saved/{ticker.replace('.','_').replace('^','')}_xgb.pkl"
+    """
+    The model for a ticker, from disk or the Hub, kept in memory afterwards.
+
+    Cached because this used to read and unpickle a file on every request;
+    with a dashboard polling a hundred tickers that is a hundred disk reads a
+    refresh, for objects that never change while the process is alive.
+    """
+    filename = _model_filename(ticker)
+    path = MODEL_DIR / filename
+    if not path.exists():
+        fetched = _fetch_from_hub(filename)
+        if fetched is None:
+            logger.warning(f"No XGBoost model for {ticker}")
+            return None
+        path = fetched
     try:
         with open(path, "rb") as f:
             return pickle.load(f)
-    except FileNotFoundError:
-        logger.warning(f"No XGBoost model for {ticker}")
+    except Exception as exc:
+        logger.warning(f"Could not load the model for {ticker}: {exc}")
         return None
 
 

@@ -1,10 +1,12 @@
-.env
-.venv
-__pycache__
+# The serving image needs the code, not the data, notebooks or the dashboard.
+dashboard/
+data/
+models/*.pkl
+models/*.h5
+models/*.keras
+.venv/
+__pycache__/
 *.pyc
-*.pyo
-*.pyd
-logs/
-data/raw/
-.git
-*.md
+.git/
+.github/
+notes.md

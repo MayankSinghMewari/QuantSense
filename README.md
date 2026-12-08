@@ -33,6 +33,57 @@ MongoDB     NLP Sentiment                  Limit
 
 ---
 
+## 🚀 Deploying
+
+The dashboard and the API deploy separately, because they have very different
+needs: the dashboard is a static bundle, while the API needs a long-lived
+container with real memory.
+
+| Piece | Host | Notes |
+|---|---|---|
+| React dashboard | **Vercel** | `vercel.json` builds `dashboard/` to `dashboard/build` |
+| Signals API | **Hugging Face Spaces** (Docker) | Listens on 7860; `PORT` overrides |
+| Database | **MongoDB Atlas** | Free tier is enough for 100 tickers of OHLC |
+
+### Serving is not training
+
+`requirements-serve.txt` is what the API actually imports: FastAPI, pymongo,
+pandas, numpy and xgboost. TensorFlow, PyTorch and Transformers are *training*
+dependencies — the LSTM and FinBERT run in the pipeline and write their output
+to MongoDB, so the API never loads them. The `Dockerfile` installs only the
+serving set, which keeps the image small enough for a free tier.
+
+### Environment
+
+| Variable | Where | Meaning |
+|---|---|---|
+| `MONGO_URL` | API | Atlas connection string |
+| `ALLOWED_ORIGINS` | API | Comma-separated; defaults to `*` |
+| `MODEL_DIR` | API | Where the `.pkl` models live (default `models/saved`) |
+| `HF_MODEL_REPO` | API | Optional: pull models from the Hub when not on disk |
+| `REACT_APP_API_URL` | Vercel | Where the dashboard sends requests |
+
+### Getting the models to the container
+
+`models/saved/` is gitignored, so a container built from this repository has no
+models and every ticker returns "no signal". Train first:
+
+```bash
+python main.py train     # writes models/saved/*_xgb.pkl
+du -sh models/saved
+```
+
+Then pick whichever fits:
+
+- **Under ~100MB:** drop `models/saved/` from `.gitignore` and commit them. The
+  simplest thing that works — nothing to fetch, nothing to fail at startup.
+- **Larger:** push them to a Hugging Face model repo and set `HF_MODEL_REPO`.
+  The API downloads each model on first use and caches it, on disk and then in
+  memory.
+
+Only the repository named in `HF_MODEL_REPO` is ever read. Unpickling executes
+code, so the source has to be one you chose.
+
 ## 🗺️ Roadmap
 
 | Phase | Description | Status |

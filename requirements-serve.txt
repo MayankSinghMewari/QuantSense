@@ -1,0 +1,18 @@
+# Dependencies for serving signals only — what the API actually imports.
+#
+# The full requirements.txt installs TensorFlow, PyTorch and Transformers,
+# which together are well over a gigabyte. None of them are needed to answer
+# a request: the LSTM and FinBERT run during training and the sentiment
+# pipeline, and their output is already in MongoDB by the time the API reads
+# it. Keeping serving separate turns a ~20 minute image build into a couple
+# of minutes, and keeps the container inside a free tier's memory.
+
+fastapi
+uvicorn[standard]
+pymongo
+pandas
+numpy
+xgboost          # needed to unpickle the saved models
+scikit-learn     # xgboost models reference sklearn types
+python-dotenv
+huggingface-hub  # only used when HF_MODEL_REPO is set; models otherwise come from disk

@@ -11,10 +11,14 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# Allow frontend to connect
+# Allow the dashboard to connect. ALLOWED_ORIGINS is a comma-separated list;
+# the default stays open so local development and the public demo just work.
+import os  # noqa: E402
+
+_origins = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "*").split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )

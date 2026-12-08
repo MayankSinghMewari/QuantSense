@@ -3,7 +3,9 @@ import axios from 'axios';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, AreaChart, Area } from 'recharts';
 import './App.css';
 
-const API = 'http://localhost:8000';
+// Set REACT_APP_API_URL in the host's environment (Vercel) to point the
+// dashboard at the deployed API; falls back to a local backend in dev.
+const API = process.env.REACT_APP_API_URL || 'http://localhost:8000';
 
 const STOCKS = [
   "HDFCBANK.NS", "ICICIBANK.NS", "SBIN.NS", "KOTAKBANK.NS", "AXISBANK.NS",
