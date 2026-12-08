@@ -227,6 +227,9 @@ logs/
 
 notes/
 
-models/saved/
+# models/saved/ is deliberately tracked: the serving API has no way to
+# train, so the deployment needs the models to travel with the code.
+# ~320KB each in XGBoost's native JSON format, ~33MB for the full set.
+models/saved/*.pkl
 mongo_backup/
 mongo_data/

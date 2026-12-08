@@ -5,7 +5,7 @@ from xgboost import XGBClassifier
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import accuracy_score, classification_report
 from models.prepare import get_features_and_labels
-from config import STOCKS
+from config import ALL_TICKERS
 from logger import logger
 
 def train(ticker):
@@ -65,17 +65,38 @@ def train(ticker):
     return model, accuracy
 
 
-def train_all():
-    results = {}
-    for ticker in STOCKS[:10]:  # start with first 10
-        result = train(ticker)
+def train_all(tickers=None):
+    """
+    Train one model per ticker.
+
+    This used to be STOCKS[:10] with a "start with first 10" note from early
+    development, which quietly meant the deployed API had a model for ten of
+    the hundred-odd tickers the pipeline ingests and answered "no signal" for
+    the rest. The default is now the whole universe the pipeline loads, and
+    one ticker blowing up no longer takes the run down with it.
+    """
+    tickers = tickers or ALL_TICKERS
+    results, failed = {}, {}
+
+    for index, ticker in enumerate(tickers, start=1):
+        logger.info(f"[{index}/{len(tickers)}] {ticker}")
+        try:
+            result = train(ticker)
+        except Exception as exc:
+            logger.error(f"{ticker} failed: {exc}")
+            failed[ticker] = str(exc)
+            continue
         if result:
             _, accuracy = result
             results[ticker] = round(accuracy * 100, 2)
+        else:
+            failed[ticker] = "not enough data"
 
-    logger.info("=== Training Complete ===")
+    logger.info(f"=== Training Complete — {len(results)} trained, {len(failed)} skipped ===")
     for ticker, acc in results.items():
         logger.info(f"{ticker}: {acc}%")
+    for ticker, reason in failed.items():
+        logger.warning(f"{ticker}: {reason}")
 
     return results
 
