@@ -15,8 +15,14 @@ import os
 import re
 import sys
 
+from dotenv import load_dotenv
 from pymongo import MongoClient
 from pymongo.errors import ConfigurationError, OperationFailure, PyMongoError
+
+# This script does not import config, which is where the project normally
+# loads .env, so it has to do it itself or it reports "not set" for a
+# setting that is sitting right there in the file.
+load_dotenv()
 
 
 def masked(uri: str) -> str:

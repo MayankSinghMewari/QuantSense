@@ -21,11 +21,21 @@ def train(ticker):
         X, y, test_size=0.2, shuffle=False
     )
 
+    # Small on purpose. 200 trees at depth 6 produced 2.7MB per ticker, and a
+    # hundred of those is more than a serverless deployment can carry. On this
+    # problem the extra capacity was not buying accuracy either - it was
+    # fitting noise - so the smaller model costs nothing real and the whole
+    # set now ships with the code.
+    #
+    # use_label_encoder is gone: removed in XGBoost 2.0, and passing it only
+    # produced a warning on every single fit.
     model = XGBClassifier(
-        n_estimators=200,
-        max_depth=6,
-        learning_rate=0.05,
-        use_label_encoder=False,
+        n_estimators=60,
+        max_depth=4,
+        learning_rate=0.08,
+        subsample=0.8,
+        colsample_bytree=0.8,
+        min_child_weight=5,
         eval_metric='mlogloss',
         random_state=42
     )

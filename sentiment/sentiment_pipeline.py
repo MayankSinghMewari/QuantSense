@@ -1,8 +1,14 @@
 from pymongo import MongoClient, UpdateOne
 from datetime import datetime
 from config import MONGO_URL, DB_NAME
-from sentiment.news_scraper import fetch_rss_news, TICKER_TO_NAME
 from logger import logger
+
+# news_scraper pulls in feedparser, requests and BeautifulSoup, and
+# sentiment_scorer pulls in torch and transformers. The signal API needs
+# neither: it only reads scores the pipeline has already written to MongoDB.
+# Both are imported inside run_sentiment_pipeline so that importing
+# get_latest_sentiment stays cheap and the serving deployment stays small.
+
 
 # sentiment_scorer pulls in torch and transformers (FinBERT), which the signal
 # API never needs: it only reads scores that the pipeline already wrote to
@@ -15,6 +21,8 @@ def run_sentiment_pipeline(tickers=None):
     """
     Full pipeline: fetch news → score sentiment → store in MongoDB
     """
+    from sentiment.news_scraper import TICKER_TO_NAME, fetch_rss_news
+
     client     = MongoClient(MONGO_URL)
     db         = client[DB_NAME]
     collection = db["sentiment_scores"]
@@ -50,7 +58,7 @@ def run_sentiment_pipeline(tickers=None):
                 continue
 
             # 2. Score sentiment
-            from sentiment.sentiment_scorer import score_articles, get_aggregate_sentiment
+            from sentiment.sentiment_scorer import get_aggregate_sentiment, score_articles
 
             scored_articles = score_articles(articles)
             aggregate       = get_aggregate_sentiment(articles)
