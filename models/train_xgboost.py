@@ -42,11 +42,14 @@ def train(ticker):
     logger.info(f"{ticker} accuracy: {round(accuracy * 100, 2)}%")
     logger.info(f"\n{classification_report(y_test, y_pred, target_names=['HOLD','BUY','SELL'])}")
 
-    # Save model
+    # Save in XGBoost's own format rather than pickling the sklearn wrapper.
+    # A pickle of XGBClassifier can only be read back where scikit-learn (and
+    # therefore scipy) is installed - 150MB of dependencies the serving API
+    # would otherwise carry just to call predict. The native format also means
+    # loading a model no longer executes arbitrary code.
     os.makedirs("models/saved", exist_ok=True)
-    path = f"models/saved/{ticker.replace('.','_').replace('^','')}_xgb.pkl"
-    with open(path, "wb") as f:
-        pickle.dump(model, f)
+    path = f"models/saved/{ticker.replace('.','_').replace('^','')}_xgb.json"
+    model.save_model(path)
     logger.info(f"Model saved: {path}")
 
     return model, accuracy

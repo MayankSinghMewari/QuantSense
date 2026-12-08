@@ -1,6 +1,5 @@
 import functools
 import os
-import pickle
 from pathlib import Path
 
 import numpy as np
@@ -21,18 +20,17 @@ HF_MODEL_REPO = os.getenv("HF_MODEL_REPO", "").strip()
 
 
 def _model_filename(ticker: str) -> str:
-    return f"{ticker.replace('.', '_').replace('^', '')}_xgb.pkl"
+    return f"{ticker.replace('.', '_').replace('^', '')}_xgb.json"
 
 
 def _fetch_from_hub(filename: str) -> Path | None:
     """
     Download a model from the Hugging Face Hub, cached on disk.
 
-    Deployments build the image from the repository, and the trained models
-    are too large to keep in git, so a container otherwise starts with no
-    models and answers "no signal" for every ticker. Only a repository named
-    in HF_MODEL_REPO is ever read: unpickling runs code, so the source has to
-    be one the operator chose, never a URL from a request.
+    Deployments build from the repository, so if the trained models are too
+    large to keep in git the deployment starts with none and answers "no
+    signal" for every ticker. Only the repository named in HF_MODEL_REPO is
+    read.
     """
     if not HF_MODEL_REPO:
         return None
@@ -66,8 +64,11 @@ def load_xgb_model(ticker):
             return None
         path = fetched
     try:
-        with open(path, "rb") as f:
-            return pickle.load(f)
+        import xgboost as xgb
+
+        booster = xgb.Booster()
+        booster.load_model(str(path))
+        return booster
     except Exception as exc:
         logger.warning(f"Could not load the model for {ticker}: {exc}")
         return None
@@ -92,8 +93,13 @@ def get_signal(ticker):
         # 3. XGBoost prediction
         model = load_xgb_model(ticker)
         if model:
-            xgb_pred  = model.predict(latest)[0]
-            xgb_proba = model.predict_proba(latest)[0]
+            # A raw Booster has no predict_proba: with the multi:softprob
+            # objective predict() already returns one probability per class,
+            # and the chosen class is simply the largest of them.
+            import xgboost as xgb
+
+            xgb_proba = model.predict(xgb.DMatrix(latest))[0]
+            xgb_pred  = int(np.argmax(xgb_proba))
             xgb_label = LABEL_MAP[xgb_pred]
             xgb_conf  = round(float(max(xgb_proba)) * 100, 2)
         else:

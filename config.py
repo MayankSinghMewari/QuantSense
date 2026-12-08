@@ -1,6 +1,14 @@
 import os
 from datetime import datetime
 
+from dotenv import load_dotenv
+
+# python-dotenv was already a dependency but nothing ever called it, so a .env
+# file sat there being ignored and every setting had to be exported by hand in
+# each new terminal. Real environment variables still win, which is what a
+# deployed host sets.
+load_dotenv()
+
 START_DATE = "2000-01-01"  # was 2022-01-01
 END_DATE   = datetime.now().strftime('%Y-%m-%d')
 

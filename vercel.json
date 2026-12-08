@@ -4,5 +4,15 @@
   "outputDirectory": "dashboard/build",
   "installCommand": "echo skip-root-install",
   "framework": null,
-  "rewrites": [{ "source": "/((?!static/).*)", "destination": "/index.html" }]
+  "functions": {
+    "api/index.py": {
+      "runtime": "@vercel/python@4.7.2",
+      "memory": 1024,
+      "maxDuration": 30
+    }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/index" },
+    { "source": "/((?!api/|static/).*)", "destination": "/index.html" }
+  ]
 }

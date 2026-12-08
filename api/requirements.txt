@@ -1,0 +1,17 @@
+# Dependencies for the Vercel function only.
+#
+# Vercel's Python runtime prefers a requirements.txt next to the entrypoint
+# over the one at the repository root. That matters here: the root file is the
+# training set — TensorFlow, PyTorch, Transformers — which is far past the
+# 250MB function limit and none of which inference touches.
+#
+# Kept in step with ../requirements-serve.txt, minus huggingface-hub: a
+# serverless function has no writable cache to download models into, so they
+# travel with the deployment.
+
+fastapi
+pymongo
+pandas
+numpy
+xgboost
+python-dotenv

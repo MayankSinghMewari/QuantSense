@@ -42,16 +42,27 @@ container with real memory.
 | Piece | Host | Notes |
 |---|---|---|
 | React dashboard | **Vercel** | `vercel.json` builds `dashboard/` to `dashboard/build` |
-| Signals API | **Hugging Face Spaces** (Docker) | Listens on 7860; `PORT` overrides |
+| Signals API | **Vercel** (Python function) | `api/index.py` mounts the API under `/api` |
 | Database | **MongoDB Atlas** | Free tier is enough for 100 tickers of OHLC |
+
+Both halves sit on one origin, so the dashboard calls `/api/...` with no CORS
+to configure and no second host to keep awake. The `Dockerfile` is still there
+for running the API as a container (Render, Cloud Run, a VM) if you outgrow a
+serverless function.
 
 ### Serving is not training
 
-`requirements-serve.txt` is what the API actually imports: FastAPI, pymongo,
-pandas, numpy and xgboost. TensorFlow, PyTorch and Transformers are *training*
-dependencies — the LSTM and FinBERT run in the pipeline and write their output
-to MongoDB, so the API never loads them. The `Dockerfile` installs only the
-serving set, which keeps the image small enough for a free tier.
+`requirements-serve.txt` (and `api/requirements.txt` for the function) is what
+the API actually imports: FastAPI, pymongo, pandas, numpy and xgboost — about
+172MB. TensorFlow, PyTorch and Transformers are *training* dependencies; the
+LSTM and FinBERT run in the pipeline and write their output to MongoDB, so
+inference never loads them.
+
+Models are saved with `model.save_model()` in XGBoost's own JSON format rather
+than pickled. A pickled `XGBClassifier` can only be read back where
+scikit-learn and scipy are installed — 150MB of dependencies to call
+`predict` — and unpickling executes code. The native format needs only
+xgboost, and the files are around 40KB each.
 
 ### Environment
 
@@ -69,14 +80,16 @@ serving set, which keeps the image small enough for a free tier.
 models and every ticker returns "no signal". Train first:
 
 ```bash
-python main.py train     # writes models/saved/*_xgb.pkl
+python main.py train     # writes models/saved/*_xgb.json
 du -sh models/saved
 ```
 
 Then pick whichever fits:
 
-- **Under ~100MB:** drop `models/saved/` from `.gitignore` and commit them. The
-  simplest thing that works — nothing to fetch, nothing to fail at startup.
+- **Under ~100MB:** drop `models/saved/` from `.gitignore` and commit them. At
+  roughly 40KB per ticker this is the likely case, and it is the simplest
+  thing that works — nothing to fetch, nothing to fail at startup. A
+  serverless function has no writable cache, so this is required on Vercel.
 - **Larger:** push them to a Hugging Face model repo and set `HF_MODEL_REPO`.
   The API downloads each model on first use and caches it, on disk and then in
   memory.

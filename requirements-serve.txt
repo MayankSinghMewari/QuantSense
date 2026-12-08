@@ -12,7 +12,6 @@ uvicorn[standard]
 pymongo
 pandas
 numpy
-xgboost          # needed to unpickle the saved models
-scikit-learn     # xgboost models reference sklearn types
+xgboost          # loads the native .json models
 python-dotenv
 huggingface-hub  # only used when HF_MODEL_REPO is set; models otherwise come from disk
