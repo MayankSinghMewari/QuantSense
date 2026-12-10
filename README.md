@@ -35,20 +35,53 @@ MongoDB     NLP Sentiment                  Limit
 
 ## 🚀 Deploying
 
-The dashboard and the API deploy separately, because they have very different
-needs: the dashboard is a static bundle, while the API needs a long-lived
-container with real memory.
+**The deployed site is static.** No serverless function, no database
+connection, nothing to keep awake.
 
 | Piece | Host | Notes |
 |---|---|---|
 | React dashboard | **Vercel** | `vercel.json` builds `dashboard/` to `dashboard/build` |
-| Signals API | **Vercel** (Python function) | `api/index.py` mounts the API under `/api` |
-| Database | **MongoDB Atlas** | Free tier is enough for 100 tickers of OHLC |
+| Signals data | **Vercel CDN** | Exported JSON under `dashboard/public/data` |
+| Database | **MongoDB Atlas** | Read by the pipeline and the exporter, never by the site |
+| Signals API | **local only** | `uvicorn signals.signal_api:app --reload` |
 
-Both halves sit on one origin, so the dashboard calls `/api/...` with no CORS
-to configure and no second host to keep awake. The `Dockerfile` is still there
-for running the API as a container (Render, Cloud Run, a VM) if you outgrow a
-serverless function.
+### Why the site stopped calling an API
+
+It used to. The API was a Vercel Python function and the dashboard called
+`/api/...` on the same origin. That turned out to cost 30 hours of Fluid
+Active CPU in a single day against a 4-hour monthly allowance, and the whole
+account was paused for it. Two causes compounded:
+
+- **PyMongo's background threads.** A `MongoClient` runs a monitor thread per
+  replica-set member, each waking every 10 seconds to send a `hello` over
+  TLS, plus an SRV-polling thread for a `mongodb+srv://` URL. On a classic
+  serverless host the instance freezes between requests and none of that
+  runs. Vercel's Fluid compute keeps instances warm on purpose — which is why
+  it bills Active CPU — so the threads ran continuously, with no traffic.
+- **One request per card.** Each `StockCard` fetched its own signal, so
+  opening the dashboard fired up to 105 requests, every one of which could
+  warm another instance.
+
+The fix was to stop pretending the data was live. Signals are regenerated
+once a day; serving them from a database on every request bought freshness
+that did not exist. `scripts/export_static.py` writes them to JSON, the CDN
+serves the files, and function CPU went to zero.
+
+The API was not deleted — `signals/signal_api.py` still runs locally, and the
+`Dockerfile` still builds it for a host that charges by the container rather
+than by the CPU-second.
+
+### Refreshing the published data
+
+```bash
+python main.py signals            # regenerate signals in MongoDB
+python scripts/export_static.py   # write dashboard/public/data/*.json
+git add dashboard/public/data && git commit -m "data: refresh signals"
+```
+
+The exported files are committed, so a Vercel build needs neither Python nor
+database credentials. `export_static.py` refuses to write an empty export
+over a good one, so a failed pipeline run cannot blank the site.
 
 ### Serving is not training
 

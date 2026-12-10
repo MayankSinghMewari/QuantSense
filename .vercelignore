@@ -1,0 +1,42 @@
+# What Vercel must not receive.
+#
+# The deployment is now a static site: the dashboard build and the exported
+# JSON under dashboard/public/data, and nothing else.
+#
+# `api/` is first and matters most. Vercel turns any file in a top-level
+# `api/` directory into a serverless function by convention, with or without a
+# `functions` block in vercel.json — so removing that block is not enough on
+# its own. Leaving the function deployed would leave the exact thing that
+# burned 30 hours of Fluid Active CPU in a day sitting there, reachable by any
+# crawler that guesses a path.
+#
+# The FastAPI app is not deleted; it still runs locally with
+# `uvicorn signals.signal_api:app --reload`. It is simply not what the public
+# demo depends on.
+api/
+
+# Python that only the local pipeline and training need. None of it is used to
+# serve the site, and some of it is large.
+models/
+pipeline/
+sentiment/
+signals/
+scripts/
+main.py
+config.py
+logger.py
+check_db.py
+requirements.txt
+requirements-serve.txt
+Dockerfile
+docker-compose.yml
+
+# Never upload secrets, caches or logs.
+.env
+.env.*
+.venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+logs/
+notes.md

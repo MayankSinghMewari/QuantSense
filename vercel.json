@@ -4,22 +4,30 @@
   "outputDirectory": "dashboard/build",
   "installCommand": "echo skip-root-install",
   "framework": null,
-  "functions": {
-    "api/index.py": {
-      "runtime": "@vercel/python@4.7.2",
-      "memory": 512,
-      "maxDuration": 15,
-      "excludeFiles": "{models/saved/**,dashboard/**,.venv/**,logs/**,notes/**}"
-    }
-  },
   "rewrites": [
     {
-      "source": "/api/(.*)",
-      "destination": "/api/index"
+      "source": "/((?!static/|data/).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/data/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, s-maxage=3600, stale-while-revalidate=86400"
+        }
+      ]
     },
     {
-      "source": "/((?!api/|static/).*)",
-      "destination": "/index.html"
+      "source": "/static/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
     }
   ]
 }

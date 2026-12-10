@@ -3,11 +3,22 @@ import axios from 'axios';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, AreaChart, Area } from 'recharts';
 import './App.css';
 
-// Deployed, the API is a function on this same origin under /api, so no host
-// is needed and there is no CORS to configure. In development it points at a
-// local uvicorn; REACT_APP_API_URL overrides both.
-const API = process.env.REACT_APP_API_URL
-  || (process.env.NODE_ENV === 'production' ? '/api' : 'http://localhost:8000');
+// The dashboard reads exported JSON files, not a live API.
+//
+// Signals are regenerated once a day, so serving them from a database on
+// every request was paying for freshness that does not exist — and it was
+// expensive in a way that did not show up until the bill did. PyMongo runs a
+// background monitor thread per replica-set member, each waking every ten
+// seconds, and Vercel's Fluid compute keeps instances warm instead of
+// freezing them, so those threads burned CPU around the clock with no
+// traffic at all. `scripts/export_static.py` writes these files instead and
+// the CDN serves them. The FastAPI app still exists for local development.
+const DATA = `${process.env.PUBLIC_URL || ''}/data`;
+
+// Must match slug() in scripts/export_static.py. Tickers carry characters
+// that do not belong in a path — "^GSPC" percent-encodes to %5E, "GC=F" has
+// an equals sign — so both sides map them the same conservative way.
+const slug = (ticker) => ticker.replace(/[^A-Za-z0-9]/g, '_');
 
 // Not everything here is priced in rupees. The caret indices are their home
 // market's currency and the commodities and S&P are dollars, so a hardcoded
@@ -64,13 +75,11 @@ function SignalBadge({ signal }) {
   );
 }
 
-function StockCard({ ticker, onSelect, selected }) {
-  const [data, setData] = useState(null);
-
-  useEffect(() => {
-    axios.get(`${API}/signal/${encodeURIComponent(ticker)}`).then(r => setData(r.data)).catch(() => { });
-  }, [ticker]);
-
+// The signal arrives as a prop from the one file App already loaded. This
+// used to fetch its own, which meant a page load fired one request per
+// visible card — up to 105 of them, every one of which could warm another
+// serverless instance.
+function StockCard({ ticker, data, onSelect, selected }) {
   if (!data) return <div className="card loading"><p>{ticker}</p></div>;
 
   return (
@@ -101,24 +110,24 @@ function StockCard({ ticker, onSelect, selected }) {
   );
 }
 
-function DetailPanel({ ticker }) {
-  const [signal, setSignal] = useState(null);
+function DetailPanel({ ticker, signal, generatedAt }) {
   const [history, setHistory] = useState([]);
 
+  // Only the open ticker's chart is fetched, and only when it changes. The
+  // guard stops a slow response for a ticker the user has already clicked
+  // away from landing in the chart for the one they are looking at now.
   useEffect(() => {
     if (!ticker) return;
-    setSignal(null);
-    axios.get(`${API}/signal/${encodeURIComponent(ticker)}`).then(r => setSignal(r.data)).catch(() => { });
-  }, [ticker]);
-  useEffect(() => {
-    if (!ticker) return;
-    axios.get(`${API}/price-history/${encodeURIComponent(ticker)}?days=60`)
-      .then(r => setHistory(r.data.data))
-      .catch(() => { });
+    setHistory([]);
+    let cancelled = false;
+    axios.get(`${DATA}/history/${slug(ticker)}.json`)
+      .then(r => { if (!cancelled) setHistory(r.data.data || []); })
+      .catch(() => { if (!cancelled) setHistory([]); });
+    return () => { cancelled = true; };
   }, [ticker]);
 
   if (!ticker) return <div className="detail-panel empty"><div className="empty-state">Select a Ticker to Analyze</div></div>;
-  if (!signal) return <div className="detail-panel loading-state">Fetching Real-time Intelligence...</div>;
+  if (!signal) return <div className="detail-panel loading-state">No stored signal for {ticker}.</div>;
 
   const chartData = [
     { name: 'BB Lower', value: signal.bb_lower, color: '#ff9100' },
@@ -137,7 +146,14 @@ function DetailPanel({ ticker }) {
       <div className="detail-header">
         <div>
           <h1>{ticker}</h1>
-          <p className="timestamp">Updated: {new Date().toLocaleTimeString()}</p>
+          {/* The clock used to show the browser's current time, which made
+              two-day-old signals look like they had just arrived. Show when
+              the data was actually generated. */}
+          <p className="timestamp">
+            {generatedAt
+              ? `Signals generated ${new Date(generatedAt).toLocaleString()}`
+              : 'Generation time unknown'}
+          </p>
         </div>
         <div className="main-signal-box">
           <label>Ensemble Signal</label>
@@ -265,6 +281,20 @@ export default function App() {
   const [selected, setSelected] = useState(null);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('Indian Stocks');
+  // Every signal, from one file, loaded once. The cards read from this map
+  // instead of each fetching its own.
+  const [signals, setSignals] = useState(null);
+  const [generatedAt, setGeneratedAt] = useState(null);
+  const [loadError, setLoadError] = useState(null);
+
+  useEffect(() => {
+    axios.get(`${DATA}/signals.json`)
+      .then(r => {
+        setSignals(r.data.signals || {});
+        setGeneratedAt(r.data.generated_at || null);
+      })
+      .catch(() => setLoadError('Could not load signals.json'));
+  }, []);
 
   // The tab said "React App" — create-react-app's placeholder. Name the
   // product, and put the ticker in front of it once one is open so several
@@ -301,14 +331,25 @@ export default function App() {
         </div>
 
         <div className="stock-list">
+          {loadError && <div className="card loading"><p>{loadError}</p></div>}
           {filtered.map(t => (
-            <StockCard key={t} ticker={t} onSelect={setSelected} selected={selected === t} />
+            <StockCard
+              key={t}
+              ticker={t}
+              data={signals ? signals[t] : null}
+              onSelect={setSelected}
+              selected={selected === t}
+            />
           ))}
         </div>
       </aside>
 
       <main className="content">
-        <DetailPanel ticker={selected} />
+        <DetailPanel
+          ticker={selected}
+          signal={selected && signals ? signals[selected] : null}
+          generatedAt={generatedAt}
+        />
       </main>
     </div>
   );
